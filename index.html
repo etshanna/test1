@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>영어 어순 탐구 시뮬레이터 (Word Order Explorer)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        * {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .card-ghost {
+            opacity: 0.4;
+            transform: scale(0.95);
+        }
+
+        .card-dragging {
+            opacity: 0.9;
+            transform: scale(1.05) rotate(2deg);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            z-index: 50;
+        }
+
+        .drop-zone-active {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        .pulse-gentle {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .shake-horizontal {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 flex flex-col pb-24">
+
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-md">
+                    <i class="fa-solid fa-cubes-stacked text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg text-slate-900 leading-tight">영어 어순 탐구 시뮬레이터</h1>
+                    <p class="text-xs text-slate-520 font-medium">단어 카드를 맞춰보며 문장의 의미 변화를 관찰해보세요!</p>
+                </div>
+            </div>
+
+            <!-- Tense & Grammar Controls -->
+            <div class="flex items-center space-x-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                <span class="text-xs font-semibold text-slate-500 ml-2 mr-1"><i class="fa-solid fa-clock text-indigo-500 mr-1"></i>시제 선택:</span>
+                <button id="btn-present" onclick="setTense('present')" class="px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-indigo-600 shadow-sm border border-slate-200">
+                    현재 (Present)
+                </button>
+                <button id="btn-past" onclick="setTense('past')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                    과거 (Past)
+                </button>
+                <button id="btn-future" onclick="setTense('future')" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all">
+                    미래 (Future)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Layout -->
+    <main class="max-w-6xl mx-auto w-full px-4 py-6 flex-grow flex flex-col gap-6">
+
+        <section class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-100">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>실시간 조립된 문장
+                </span>
+                <div class="flex items-center space-x-2">
+                    <button onclick="resetAssembly()" class="text-xs font-medium text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i class="fa-solid fa-arrow-rotate-left"></i> 초기화
+                    </button>
+                    <button onclick="addRandomCards()" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1">
+                        <i class="fa-solid fa-shuffle"></i> 랜덤 조합
+                    </button>
+                </div>
+            </div>
+
+            <!-- Live Sentence Display Box -->
+            <div id="assembled-sentence-box" class="min-h-[64px] bg-slate-900 rounded-xl p-4 flex items-center justify-between text-white shadow-inner">
+                <div id="sentence-text" class="text-xl md:text-2xl font-bold tracking-wide flex flex-wrap items-center gap-2">
+                    <span class="text-slate-500 italic text-base font-normal">아래 카드를 드래그하여 문장을 완성해보세요...</span>
+                </div>
+                <button id="speak-btn" onclick="speakSentence()" class="hidden bg-indigo-500 hover:bg-indigo-400 text-white p-2.5 rounded-lg shadow-md transition-all active:scale-95" title="문장 읽기">
+                    <i class="fa-solid fa-volume-high text-lg"></i>
+                </button>
+            </div>
+        </section>
+
+        <section class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                    <i class="fa-solid fa-hand-pointer text-indigo-500"></i> 문장 조립판 (카드를 드래그하거나 클릭하여 위치를 변경하세요)
+                </h2>
+                <span id="card-count" class="text-xs font-semibold text-slate-400">0개의 카드 배치됨</span>
+            </div>
+
+            <!-- Assembly Zone Container -->
+            <div id="drop-zone" class="min-h-[110px] bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl p-3 flex flex-wrap items-center gap-3 transition-colors">
+                <div id="empty-hint" class="w-full text-center py-6 text-slate-400 text-sm font-medium flex flex-col items-center gap-1">
+                    <i class="fa-solid fa-cloud-arrow-down text-2xl mb-1 text-slate-300"></i>
+                    아래 단어 보관함에서 카드를 끌어다 여기에 놓거나 클릭하세요.
+                </div>
+            </div>
+
+            <!-- Word Bank Section -->
+            <div class="mt-2">
+                <h3 class="text-xs font-bold text-slate-500 mb-2 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fa-solid fa-box-archive text-slate-400"></i> 사용할 수 있는 단어 보관함
+                </h3>
+                <div id="word-bank" class="flex flex-wrap gap-2.5 p-3 bg-slate-100 rounded-xl border border-slate-200 min-h-[80px]">
+                    <!-- Word cards generated dynamically -->
+                </div>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left: Meaning & Visual Animation Stage (7 cols) -->
+            <section class="lg:col-span-7 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-sm font-bold text-slate-700 flex items-center gap-2">
+                            <i class="fa-solid fa-image text-emerald-500"></i> 문장 의미 시각화 애니메이션
+                        </h2>
+                        <span id="naturalness-badge" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                            문장 미완성
+                        </span>
+                    </div>
+                    
+                    <!-- Scene Visual Canvas Box -->
+                    <div class="relative w-full h-[260px] bg-slate-900 rounded-xl overflow-hidden border border-slate-800 shadow-inner flex items-center justify-center">
+                        <canvas id="scene-canvas" class="w-full h-full block"></canvas>
+                        
+                        <!-- Overlay Status Icon/Text for Visual Intuition -->
+                        <div id="scene-overlay" class="absolute bottom-3 left-3 right-3 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 text-white p-3 rounded-lg flex items-center justify-between">
+                            <div class="flex items-center space-x-2">
+                                <span id="scene-icon" class="text-xl">🤔</span>
+                                <span id="scene-caption" class="text-xs font-medium text-slate-200">단어 카드를 놓아 문장을 완성해 보세요.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right: Color-Coded Grammar & Syntax Feedback (5 cols) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-stethoscope text-indigo-500"></i> 어순 실시간 진단기
+                    </h2>
+
+                    <!-- Feedback Output Box -->
+                    <div id="feedback-container" class="space-y-3">
+                        <!-- Default empty state -->
+                        <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-500 text-xs leading-relaxed">
+                            <i class="fa-solid fa-magnifying-glass text-slate-300 text-2xl mb-2 block"></i>
+                            카드를 어순대로 배치하면 해당 순서가 자연스러운지, 어떤 의미 변화가 생기는지 색상으로 알려줍니다.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Color legend badge explanation -->
+                <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-around text-[11px] text-slate-500 font-medium">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> 올바른 어순</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> 주요 어순 오류</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 표현/위치 주의</span>
+                </div>
+            </section>
+
+        </div>
+
+    </main>
+
+    <footer class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg z-40">
+        <div class="max-w-6xl mx-auto px-4 py-3">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
+                    <i class="fa-solid fa-lightbulb text-amber-500 text-sm"></i> 스스로 생각해보기 (Discovery Questions)
+                </span>
+                <span class="text-[11px] text-slate-400">카드를 직접 옮겨보며 아래 질문의 답을 찾아보세요!</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- Q1 -->
+                <div class="bg-indigo-50/70 border border-indigo-100 p-2.5 rounded-xl flex items-start justify-between gap-2">
+                    <div>
+                        <p class="text-xs font-bold text-indigo-950">
+                            Q1. 동사 위치를 주어 앞으로 옮기면 문장의 성격이 어떻게 바뀌나요?
+                        </p>
+                        <p id="hint-q1" class="text-[11px] text-indigo-700 mt-1 hidden">
+                            💡 💡 <strong>탐구 힌트:</strong> 평서문(주어+동사)에서 동사가 주어 앞으로 오면 상대방에게 질문을 던지는 <strong>의문문</strong>의 형태가 되거나, 완전히 어색한 문장이 됩니다!
+                        </p>
+                    </div>
+                    <button onclick="toggleHint('hint-q1')" class="shrink-0 text-[11px] font-semibold bg-white text-indigo-600 hover:bg-indigo-100 border border-indigo-200 px-2 py-1 rounded-lg transition-colors">
+                        힌트 보기
+                    </button>
+                </div>
+
+                <!-- Q2 -->
+                <div class="bg-emerald-50/70 border border-emerald-100 p-2.5 rounded-xl flex items-start justify-between gap-2">
+                    <div>
+                        <p class="text-xs font-bold text-emerald-950">
+                            Q2. 장소와 시간이 함께 올 때, 어떤 순서일 때 가장 자연스러운 의미가 되나요?
+                        </p>
+                        <p id="hint-q2" class="text-[11px] text-emerald-700 mt-1 hidden">
+                            💡 💡 <strong>탐구 힌트:</strong> 영어에서는 동작 뒤에 구체적인 <strong>[장소(Where)]</strong>가 먼저 나오고, 그 뒤에 <strong>[시간(When)]</strong>이 나오는 것이 가장 자연스럽습니다! (예: at school yesterday)
+                        </p>
+                    </div>
+                    <button onclick="toggleHint('hint-q2')" class="shrink-0 text-[11px] font-semibold bg-white text-emerald-600 hover:bg-emerald-100 border border-emerald-200 px-2 py-1 rounded-lg transition-colors">
+                        힌트 보기
+                    </button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        const WORD_DATA = [
+            // Subjects (주어)
+            { id: 's1', text: 'The boy', category: 'S', singular: true, icon: 'fa-user-ninja', color: 'bg-blue-500 text-white' },
+            { id: 's2', text: 'The girls', category: 'S', singular: false, icon: 'fa-users', color: 'bg-blue-500 text-white' },
+            { id: 's3', text: 'A cute cat', category: 'S', singular: true, icon: 'fa-cat', color: 'bg-blue-500 text-white' },
+            { id: 's4', text: 'We', category: 'S', singular: false, icon: 'fa-people-group', color: 'bg-blue-500 text-white' },
+
+            // Verbs (동사 - Base, Present S/Pl, Past, Future forms)
+            { 
+                id: 'v1', category: 'V', icon: 'fa-utensils', color: 'bg-rose-500 text-white',
+                forms: {
+                    base: 'eat',
+                    presentSingular: 'eats',
+                    presentPlural: 'eat',
+                    past: 'ate',
+                    future: 'will eat'
+                }
+            },
+            { 
+                id: 'v2', category: 'V', icon: 'fa-futbol', color: 'bg-rose-500 text-white',
+                forms: {
+                    base: 'play',
+                    presentSingular: 'plays',
+                    presentPlural: 'play',
+                    past: 'played',
+                    future: 'will play'
+                }
+            },
+            { 
+                id: 'v3', category: 'V', icon: 'fa-book-open', color: 'bg-rose-500 text-white',
+                forms: {
+                    base: 'read',
+                    presentSingular: 'reads',
+                    presentPlural: 'read',
+                    past: 'read',
+                    future: 'will read'
+                }
+            },
+
+            // Objects (목적어)
+            { id: 'o1', text: 'an apple', category: 'O', icon: 'fa-apple-whole', color: 'bg-amber-500 text-white' },
+            { id: 'o2', text: 'soccer', category: 'O', icon: 'fa-futbol', color: 'bg-amber-500 text-white' },
+            { id: 'o3', text: 'an exciting book', category: 'O', icon: 'fa-book', color: 'bg-amber-500 text-white' },
+
+            // Place Adverbs (장소 부사)
+            { id: 'p1', text: 'at home', category: 'P', icon: 'fa-house', color: 'bg-emerald-600 text-white' },
+            { id: 'p2', text: 'in the park', category: 'P', icon: 'fa-tree', color: 'bg-emerald-600 text-white' },
+            { id: 'p3', text: 'at school', category: 'P', icon: 'fa-school', color: 'bg-emerald-600 text-white' },
+
+            // Time Adverbs (시간 부사)
+            { id: 't1', text: 'every day', category: 'T', tenseMatch: 'present', icon: 'fa-calendar-days', color: 'bg-purple-600 text-white' },
+            { id: 't2', text: 'yesterday', category: 'T', tenseMatch: 'past', icon: 'fa-clock-rotate-left', color: 'bg-purple-600 text-white' },
+            { id: 't3', text: 'tomorrow', category: 'T', tenseMatch: 'future', icon: 'fa-calendar-plus', color: 'bg-purple-600 text-white' }
+        ];
+
+        let currentTense = 'present'; // 'present', 'past', 'future'
+        let assembledCards = []; // Cards currently in drop zone
+        let bankCards = [...WORD_DATA]; // Cards available in bank
+        let draggedCardId = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initCanvas();
+            renderWordBank();
+            renderAssemblyZone();
+            setupDropZoneListeners();
+            updateEvaluation();
+
+            // Resize canvas on window resize
+            window.addEventListener('resize', () => {
+                initCanvas();
+                drawScene();
+            });
+        });
+
+        // Set Tense Mode
+        function setTense(tense) {
+            currentTense = tense;
+            ['present', 'past', 'future'].forEach(t => {
+                const btn = document.getElementById(`btn-${t}`);
+                if (t === tense) {
+                    btn.className = "px-3 py-1.5 text-xs font-semibold rounded-lg transition-all bg-white text-indigo-600 shadow-sm border border-slate-200";
+                } else {
+                    btn.className = "px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 hover:text-slate-900 transition-all";
+                }
+            });
+
+            // Re-render cards so verb texts update to selected tense
+            renderWordBank();
+            renderAssemblyZone();
+            updateEvaluation();
+        }
+
+        function getCardDisplayText(card) {
+            if (card.category === 'V') {
+                if (currentTense === 'past') return card.forms.past;
+                if (currentTense === 'future') return card.forms.future;
+                
+                // Present tense requires checking subject if assembled, else base/singular
+                // We'll show standard base form or default present representation
+                const activeSubject = assembledCards.find(c => c.category === 'S');
+                if (activeSubject) {
+                    return activeSubject.singular ? card.forms.presentSingular : card.forms.presentPlural;
+                }
+                return `${card.forms.presentPlural} / ${card.forms.presentSingular}`;
+            }
+            return card.text;
+        }
+
+        function renderWordBank() {
+            const bankContainer = document.getElementById('word-bank');
+            bankContainer.innerHTML = '';
+
+            bankCards.forEach(card => {
+                const cardEl = createCardElement(card, false);
+                bankContainer.appendChild(cardEl);
+            });
+        }
+
+        function renderAssemblyZone() {
+            const dropZone = document.getElementById('drop-zone');
+            const emptyHint = document.getElementById('empty-hint');
+            const cardCount = document.getElementById('card-count');
+
+            // Remove existing card elements (keep empty hint intact)
+            const cardEls = dropZone.querySelectorAll('.word-card-item');
+            cardEls.forEach(el => el.remove());
+
+            if (assembledCards.length === 0) {
+                emptyHint.classList.remove('hidden');
+            } else {
+                emptyHint.classList.add('hidden');
+                assembledCards.forEach((card, index) => {
+                    const cardEl = createCardElement(card, true, index);
+                    dropZone.appendChild(cardEl);
+                });
+            }
+
+            cardCount.textContent = `${assembledCards.length}개의 카드 배치됨`;
+        }
+
+        function createCardElement(card, isInAssembly, index = -1) {
+            const cardDiv = document.createElement('div');
+            const displayText = getCardDisplayText(card);
+
+            cardDiv.className = `word-card-item flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-bold shadow-sm cursor-grab active:cursor-grabbing transition-transform duration-150 select-none ${card.color}`;
+            cardDiv.setAttribute('draggable', 'true');
+            cardDiv.dataset.id = card.id;
+
+            // Category badge label inside card
+            const catLabel = {
+                'S': '주어',
+                'V': '동사',
+                'O': '목적어',
+                'P': '장소',
+                'T': '시간'
+            }[card.category];
+
+            cardDiv.innerHTML = `
+                <span class="text-xs px-1.5 py-0.5 rounded bg-black/20 font-medium">${catLabel}</span>
+                <i class="fa-solid ${card.icon} text-xs"></i>
+                <span>${displayText}</span>
+            `;
+
+            // HTML5 Drag Events
+            cardDiv.addEventListener('dragstart', (e) => {
+                draggedCardId = card.id;
+                cardDiv.classList.add('card-dragging');
+                e.dataTransfer.setData('text/plain', card.id);
+            });
+
+            cardDiv.addEventListener('dragend', () => {
+                cardDiv.classList.remove('card-dragging');
+                draggedCardId = null;
+            });
+
+            // Click to toggle between Bank and Assembly for quick mobile/tablet usage
+            cardDiv.addEventListener('click', () => {
+                if (isInAssembly) {
+                    // Move back to bank
+                    assembledCards.splice(index, 1);
+                    bankCards.push(card);
+                } else {
+                    // Move from bank to assembly
+                    bankCards = bankCards.filter(c => c.id !== card.id);
+                    assembledCards.push(card);
+                }
+                renderWordBank();
+                renderAssemblyZone();
+                updateEvaluation();
+            });
+
+            return cardDiv;
+        }
+
+        function setupDropZoneListeners() {
+            const dropZone = document.getElementById('drop-zone');
+            const wordBank = document.getElementById('word-bank');
+
+            [dropZone, wordBank].forEach(target => {
+                target.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    target.classList.add('drop-zone-active');
+                });
+
+                target.addEventListener('dragleave', () => {
+                    target.classList.remove('drop-zone-active');
+                });
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('drop-zone-active');
+                if (!draggedCardId) return;
+
+                const cardInBankIndex = bankCards.findIndex(c => c.id === draggedCardId);
+                if (cardInBankIndex !== -1) {
+                    const [card] = bankCards.splice(cardInBankIndex, 1);
+                    assembledCards.push(card);
+                }
+                renderWordBank();
+                renderAssemblyZone();
+                updateEvaluation();
+            });
+
+            wordBank.addEventListener('drop', (e) => {
+                e.preventDefault();
+                wordBank.classList.remove('drop-zone-active');
+                if (!draggedCardId) return;
+
+                const cardInAssemblyIndex = assembledCards.findIndex(c => c.id === draggedCardId);
+                if (cardInAssemblyIndex !== -1) {
+                    const [card] = assembledCards.splice(cardInAssemblyIndex, 1);
+                    bankCards.push(card);
+                }
+                renderWordBank();
+                renderAssemblyZone();
+                updateEvaluation();
+            });
+        }
+
+        function resetAssembly() {
+            bankCards = [...WORD_DATA];
+            assembledCards = [];
+            renderWordBank();
+            renderAssemblyZone();
+            updateEvaluation();
+        }
+
+        function addRandomCards() {
+            // Pick standard random set: 1 Subject, 1 Verb, 1 Object, 1 Place, 1 Time
+            const s = WORD_DATA.filter(c => c.category === 'S')[Math.floor(Math.random() * 4)];
+            const v = WORD_DATA.filter(c => c.category === 'V')[Math.floor(Math.random() * 3)];
+            const o = WORD_DATA.filter(c => c.category === 'O')[Math.floor(Math.random() * 3)];
+            const p = WORD_DATA.filter(c => c.category === 'P')[Math.floor(Math.random() * 3)];
+            const t = WORD_DATA.filter(c => c.category === 'T')[Math.floor(Math.random() * 3)];
+
+            // Scramble order slightly or standard SVO
+            const isScrambled = Math.random() < 0.3;
+            let cards = [s, v, o, p, t];
+            if (isScrambled) {
+                cards = cards.sort(() => Math.random() - 0.5);
+            }
+
+            assembledCards = [...cards];
+            bankCards = WORD_DATA.filter(c => !assembledCards.some(ac => ac.id === c.id));
+
+            renderWordBank();
+            renderAssemblyZone();
+            updateEvaluation();
+        }
+
+        function updateEvaluation() {
+            const sentenceTextEl = document.getElementById('sentence-text');
+            const speakBtn = document.getElementById('speak-btn');
+            const feedbackContainer = document.getElementById('feedback-container');
+            const badge = document.getElementById('naturalness-badge');
+
+            if (assembledCards.length === 0) {
+                sentenceTextEl.innerHTML = `<span class="text-slate-500 italic text-base font-normal">아래 카드를 드래그하여 문장을 완성해보세요...</span>`;
+                speakBtn.classList.add('hidden');
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200";
+                badge.textContent = "문장 미완성";
+                feedbackContainer.innerHTML = `
+                    <div class="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-500 text-xs leading-relaxed">
+                        <i class="fa-solid fa-magnifying-glass text-slate-300 text-2xl mb-2 block"></i>
+                        카드를 어순대로 배치하면 해당 순서가 자연스러운지, 어떤 의미 변화가 생기는지 색상으로 알려줍니다.
+                    </div>
+                `;
+                drawScene();
+                return;
+            }
+
+            // Build Live String
+            const rawSentence = assembledCards.map(c => getCardDisplayText(c)).join(' ');
+            // Format first letter capital, add period
+            const formattedSentence = rawSentence.charAt(0).toUpperCase() + rawSentence.slice(1) + '.';
+            
+            sentenceTextEl.innerHTML = assembledCards.map(c => {
+                const txt = getCardDisplayText(c);
+                return `<span class="px-2 py-0.5 rounded bg-slate-800 text-white font-semibold hover:bg-slate-700 transition-colors cursor-default">${txt}</span>`;
+            }).join(' ') + `<span class="text-indigo-400 font-bold ml-0.5">.</span>`;
+
+            speakBtn.classList.remove('hidden');
+
+            // Categorical sequence pattern analysis
+            const categories = assembledCards.map(c => c.category);
+            const patternStr = categories.join('');
+
+            // Diagnostics List
+            const diagnostics = [];
+            let isPerfect = false;
+            let isInterrogativeWarning = false;
+            let isKoreanOrderError = false;
+
+            // Rule 1: Korean Word Order Error (SOV) e.g., Subject -> Object -> Verb
+            const sIndex = categories.indexOf('S');
+            const vIndex = categories.indexOf('V');
+            const oIndex = categories.indexOf('O');
+
+            if (sIndex !== -1 && oIndex !== -1 && vIndex !== -1 && sIndex < oIndex && oIndex < vIndex) {
+                isKoreanOrderError = true;
+                diagnostics.push({
+                    type: 'error',
+                    color: 'bg-rose-50 border-rose-200 text-rose-800',
+                    badge: '🔴 어순 오류 (한국어식 어순)',
+                    title: '동사의 위치가 뒤로 밀렸어요!',
+                    desc: '한국어는 [주어 + 목적어 + 동사] 순이지만, 영어는 주어 뒤에 동작(동사)이 먼저 오고 그 뒤에 대상(목적어)이 위치해야 합니다.'
+                });
+            }
+
+            // Rule 2: Verb before Subject (V -> S)
+            if (vIndex !== -1 && sIndex !== -1 && vIndex < sIndex) {
+                isInterrogativeWarning = true;
+                diagnostics.push({
+                    type: 'warning',
+                    color: 'bg-amber-50 border-amber-200 text-amber-800',
+                    badge: '🟡 어순 변화 (동사가 주어 앞으로)',
+                    title: '동사가 주어보다 앞에 왔어요!',
+                    desc: '동사가 주어 앞으로 이동하면 평서문이 아닌 <strong>의문문(물어보는 문장)</strong>이 되거나 의미가 불분명해집니다.'
+                });
+            }
+
+            // Rule 3: Place & Time Adverb Order (P before T vs T before P)
+            const pIndex = categories.indexOf('P');
+            const tIndex = categories.indexOf('T');
+            if (pIndex !== -1 && tIndex !== -1 && tIndex < pIndex) {
+                diagnostics.push({
+                    type: 'warning',
+                    color: 'bg-amber-50 border-amber-200 text-amber-800',
+                    badge: '🟡 부사 순서 (시간과 장소)',
+                    title: '시간이 장소보다 앞에 놓였습니다.',
+                    desc: '장소(어디서)와 시간(언제)이 문장 뒤에 함께 올 때, 일반적으로 <strong>[장소 + 시간]</strong> 순서가 훨씬 자연스럽습니다.'
+                });
+            }
+
+            // Check Perfect SVO / SVOPT sequence
+            if (sIndex !== -1 && vIndex !== -1 && sIndex < vIndex) {
+                if (oIndex === -1 || vIndex < oIndex) {
+                    if (pIndex === -1 || tIndex === -1 || pIndex < tIndex) {
+                        if (!isKoreanOrderError && !isInterrogativeWarning) {
+                            isPerfect = true;
+                        }
+                    }
+                }
+            }
+
+            // Generate overall status badge and perfect diagnostic if valid
+            if (isPerfect) {
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-300";
+                badge.textContent = "✨ 자연스러운 어순";
+
+                diagnostics.unshift({
+                    type: 'success',
+                    color: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+                    badge: '🟢 올바른 어순 (SVO)',
+                    title: '완벽한 영어 어순입니다!',
+                    desc: '주어(누가) ➔ 동사(했다) ➔ 목적어(무엇을) ➔ 장소/시간 어순이 매끄럽게 연결되었습니다.'
+                });
+            } else if (diagnostics.length === 0) {
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200";
+                badge.textContent = "조립 진행 중";
+
+                diagnostics.push({
+                    type: 'info',
+                    color: 'bg-slate-50 border-slate-200 text-slate-700',
+                    badge: '🔵 어순 점검',
+                    title: '문장 구조를 확장하고 있습니다.',
+                    desc: '주어와 동사를 중심축으로 문장의 대상(목적어)과 배경(장소/시간)을 차례로 붙여보세요.'
+                });
+            } else {
+                badge.className = "px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-300";
+                badge.textContent = "⚠️ 어순 주의";
+            }
+
+            // Render Diagnostics UI
+            feedbackContainer.innerHTML = diagnostics.map(d => `
+                <div class="p-3.5 rounded-xl border ${d.color} shadow-sm transition-all">
+                    <div class="text-xs font-bold mb-1">${d.badge}</div>
+                    <div class="text-xs font-bold text-slate-900 mb-0.5">${d.title}</div>
+                    <div class="text-xs leading-relaxed opacity-90">${d.desc}</div>
+                </div>
+            `).join('');
+
+            // Redraw scene based on evaluation
+            drawScene(isPerfect, isKoreanOrderError, isInterrogativeWarning);
+        }
+
+        let ctx, canvas;
+
+        function initCanvas() {
+            canvas = document.getElementById('scene-canvas');
+            if (!canvas) return;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx = canvas.getContext('2d');
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        function drawScene(isPerfect = false, isKoreanOrderError = false, isInterrogativeWarning = false) {
+            if (!ctx) return;
+            const width = canvas.width / window.devicePixelRatio;
+            const height = canvas.height / window.devicePixelRatio;
+
+            // Clear Background
+            ctx.clearRect(0, 0, width, height);
+
+            // Extract components
+            const subjectCard = assembledCards.find(c => c.category === 'S');
+            const verbCard = assembledCards.find(c => c.category === 'V');
+            const objectCard = assembledCards.find(c => c.category === 'O');
+            const placeCard = assembledCards.find(c => c.category === 'P');
+            const timeCard = assembledCards.find(c => c.category === 'T');
+
+            const captionEl = document.getElementById('scene-caption');
+            const iconEl = document.getElementById('scene-icon');
+
+            // Draw Background environment based on Place
+            let bgGradient = ctx.createLinearGradient(0, 0, 0, height);
+            
+            if (placeCard && placeCard.id === 'p2') { // Park
+                bgGradient.addColorStop(0, '#0f172a');
+                bgGradient.addColorStop(1, '#064e3b');
+            } else if (placeCard && placeCard.id === 'p3') { // School
+                bgGradient.addColorStop(0, '#1e1b4b');
+                bgGradient.addColorStop(1, '#312e81');
+            } else { // Home / Default
+                bgGradient.addColorStop(0, '#0f172a');
+                bgGradient.addColorStop(1, '#1e293b');
+            }
+            ctx.fillStyle = bgGradient;
+            ctx.fillRect(0, 0, width, height);
+
+            // Floor ground line
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(0, height - 50, width, 50);
+
+            // If empty cards
+            if (assembledCards.length === 0) {
+                captionEl.textContent = "단어 카드를 놓아 문장을 완성해 보세요.";
+                iconEl.textContent = "🤔";
+                return;
+            }
+
+            // Visual Rendering logic depending on Grammar state
+            if (isKoreanOrderError) {
+                // Draw Confused Character State
+                captionEl.textContent = "의미 혼동! 목적어가 동사보다 먼저 나와 어색한 상황입니다.";
+                iconEl.textContent = "❓";
+
+                // Draw Subject in confusion
+                drawCharacter(width / 2 - 40, height - 100, subjectCard ? subjectCard.text : "Character", true);
+                // Object floating in wrong spot
+                if (objectCard) drawObject(width / 2 + 50, height - 130, objectCard.text);
+                
+                // Draw question marks floating around
+                ctx.fillStyle = '#f43f5e';
+                ctx.font = 'bold 24px sans-serif';
+                ctx.fillText('???', width / 2 - 10, height - 150);
+
+            } else if (isInterrogativeWarning) {
+                captionEl.textContent = "질문하는 의문문 모양이 되었거나 동작 중심의 어순입니다.";
+                iconEl.textContent = "❓";
+
+                drawCharacter(width / 2 + 20, height - 100, subjectCard ? subjectCard.text : "Character", false);
+                if (verbCard) drawVerbAction(width / 2 - 60, height - 110, getCardDisplayText(verbCard));
+
+            } else if (isPerfect) {
+                captionEl.textContent = `"${assembledCards.map(c => getCardDisplayText(c)).join(' ')}" 장면이 완성되었습니다!`;
+                iconEl.textContent = "🎉";
+
+                // Draw cohesive animated scene
+                drawCharacter(width / 3, height - 100, subjectCard ? subjectCard.text : "Actor", false);
+                if (verbCard) drawVerbAction(width / 3 + 60, height - 110, getCardDisplayText(verbCard));
+                if (objectCard) drawObject(width / 3 + 120, height - 90, objectCard.text);
+
+                // Draw Time indication tag in corner
+                if (timeCard) {
+                    ctx.fillStyle = 'rgba(168, 85, 247, 0.3)';
+                    ctx.strokeStyle = '#c084fc';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.roundRect(width - 130, 15, 115, 30, 8);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#f3e8ff';
+                    ctx.font = '12px sans-serif';
+                    ctx.fillText(`⏰ ${timeCard.text}`, width - 120, 35);
+                }
+
+            } else {
+                captionEl.textContent = "문장 요소를 조립 중입니다. 어순 연결을 지켜봐주세요.";
+                iconEl.textContent = "🧩";
+
+                // Generic placement
+                drawCharacter(width / 2, height - 100, subjectCard ? subjectCard.text : "Word", false);
+            }
+        }
+
+        function drawCharacter(x, y, label, isConfused) {
+            ctx.save();
+            
+            // Body circle
+            ctx.fillStyle = isConfused ? '#f43f5e' : '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(x, y - 20, 22, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x - 7, y - 24, 4, 0, Math.PI * 2);
+            ctx.arc(x + 7, y - 24, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(x - 7, y - 24, 2, 0, Math.PI * 2);
+            ctx.arc(x + 7, y - 24, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Mouth
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (isConfused) {
+                ctx.arc(x, y - 10, 6, Math.PI, 0); // Frown
+            } else {
+                ctx.arc(x, y - 16, 6, 0, Math.PI); // Smile
+            }
+            ctx.stroke();
+
+            // Name Tag
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, x, y + 20);
+
+            ctx.restore();
+        }
+
+        function drawVerbAction(x, y, actionText) {
+            ctx.save();
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textAlign = 'center';
+            
+            // Action flash box
+            ctx.beginPath();
+            ctx.roundRect(x - 35, y - 15, 70, 28, 6);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(`⚡ ${actionText}`, x, y + 3);
+            ctx.restore();
+        }
+
+        function drawObject(x, y, objectText) {
+            ctx.save();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.roundRect(x - 35, y - 15, 70, 28, 6);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(objectText, x, y + 3);
+            ctx.restore();
+        }
+
+        function speakSentence() {
+            if (!('speechSynthesis' in window)) {
+                alert('이 브라우저는 음성 합성을 지원하지 않습니다.');
+                return;
+            }
+            const rawSentence = assembledCards.map(c => getCardDisplayText(c)).join(' ');
+            if (!rawSentence) return;
+
+            const utterance = new SpeechSynthesisUtterance(rawSentence);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.9;
+            speechSynthesis.speak(utterance);
+        }
+
+        function toggleHint(hintId) {
+            const hintEl = document.getElementById(hintId);
+            if (hintEl) {
+                hintEl.classList.toggle('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
